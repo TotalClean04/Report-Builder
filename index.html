@@ -2040,7 +2040,20 @@ function injectImagesCore(PizZipCtor, docxData, images) {
     const m = f.name.match(/image(\d+)\./); if (m) mediaN = Math.max(mediaN, +m[1]);
   });
 
-  let drawingId = 1000;
+  // Word requires every wp:docPr drawing ID to be unique within document.xml.
+  // Templates revised in Word can already contain high or non-sequential IDs,
+  // so never start from a hard-coded value.
+  const usedDrawingIds = new Set();
+  docXml.replace(/<wp:docPr\b[^>]*\bid="(\d+)"/g, function (_, id) {
+    usedDrawingIds.add(+id);
+    return _;
+  });
+  let drawingId = 0;
+  function nextDrawingId() {
+    do { drawingId += 1; } while (usedDrawingIds.has(drawingId));
+    usedDrawingIds.add(drawingId);
+    return drawingId;
+  }
 
   Object.keys(images).forEach(function (marker) {
     const info = images[marker];
@@ -2096,7 +2109,7 @@ function injectImagesCore(PizZipCtor, docxData, images) {
     let cropXml = '';
 
     function makeDrawing() {
-      drawingId += 1;
+      drawingId = nextDrawingId();
       // Anchored floating mode: pin the image at a fixed spot (used for the property
       // aerial so it floats to the LEFT of the property box at the same height, side by
       // side, without pushing text down). info.anchor = { xEMU, yEMU }.
