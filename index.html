@@ -773,6 +773,14 @@
     gap: 18px;
   }
 
+  .override-generate-btn {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    box-shadow: none;
+  }
+  .override-generate-btn:hover { border-color: var(--accent); color: var(--accent); }
+
   button {
     font-family: var(--sans);
     font-size: 14px;
@@ -1167,6 +1175,7 @@
 
     <div class="actions">
       <button type="submit" id="generateBtn">Generate Report</button>
+      <button type="button" id="overrideGenerateBtn" class="override-generate-btn" title="Generate from all currently available information, leaving unavailable fields blank">Override &amp; Generate</button>
       <span class="status" id="status"></span>
     </div>
   </form>
@@ -1343,6 +1352,7 @@
 
   const form = document.getElementById('intake-form');
   const status = document.getElementById('status');
+  const overrideGenerateBtn = document.getElementById('overrideGenerateBtn');
 
   // --- Cause of loss dropdown ---
   const dropdown = document.getElementById('causeDropdown');
@@ -3458,20 +3468,21 @@ function optimizeReportCanvas(canvas, maxW, maxH, quality, mime) {
     return new Date(+m[3], +m[1] - 1, +m[2]);
   }
 
-  // --- Submit: fill the template and download the report ---
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
+  // --- Fill the template and download the report ---
+  // Normal generation keeps the intake safeguards. Override generation uses
+  // every available field/file and leaves unavailable template values blank.
+  function generateReport(overrideMode) {
     const formData = new FormData(form);
     const causes = formData.getAll('causeOfLoss');
 
-    if (causes.length === 0) {
+    if (!overrideMode && causes.length === 0) {
       status.textContent = 'Select at least one cause of loss';
       status.classList.remove('ok');
       return;
     }
 
     const otherCauses = formData.getAll('otherCause').map(v => v.trim()).filter(Boolean);
-    if (causes.includes('other') && otherCauses.length === 0) {
+    if (!overrideMode && causes.includes('other') && otherCauses.length === 0) {
       status.textContent = 'Describe at least one "Other" cause of loss';
       status.classList.remove('ok');
       return;
@@ -3479,7 +3490,7 @@ function optimizeReportCanvas(canvas, maxW, maxH, quality, mime) {
 
     const data = Object.fromEntries(formData.entries());
 
-    if (!data.dateOfLoss || !data.dateOfInspection) {
+    if (!overrideMode && (!data.dateOfLoss || !data.dateOfInspection)) {
       status.textContent = 'Select both a date of loss and date of inspection';
       status.classList.remove('ok');
       return;
@@ -3833,15 +3844,29 @@ function optimizeReportCanvas(canvas, maxW, maxH, quality, mime) {
 
       saveAs(out, fileName); // FileSaver -> browser download (goes to Downloads)
 
-      status.textContent = 'Report generated \u2014 downloading ' + fileName;
+      status.textContent = (overrideMode ? 'Override report generated \u2014 downloading ' : 'Report generated \u2014 downloading ') + fileName;
       status.classList.add('ok');
     } catch (err) {
       console.error('Template fill error:', err);
       status.textContent = 'Error filling template: ' + (err.message || err);
       status.classList.remove('ok');
     }
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    generateReport(false);
+  });
+
+  overrideGenerateBtn.addEventListener('click', function () {
+    const proceed = window.confirm(
+      'Generate a report from every currently available field, uploaded document, and selected image? ' +
+      'Any unavailable information will be left blank. Review the completed Word report before use.'
+    );
+    if (proceed) generateReport(true);
   });
 </script>
 
 </body>
 </html>
+
